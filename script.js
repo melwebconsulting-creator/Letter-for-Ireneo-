@@ -91,23 +91,61 @@ async function testConnection() {
 let currentUser = null;
 let cloudCreatedAt = null;
 let cloudOwnerId = null;
+let cloudSaveTimer = null;
+let lastSavedCloudJson = null;
+
+function isVerifiedOwnerUser(user = currentUser) {
+  return Boolean(user && user.emailVerified && user.email === OWNER_EMAIL);
+}
+
+function getFriendlyAuthError(err) {
+  const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+  if (code === 'auth/popup-blocked') {
+    return 'Pop-up was blocked. Allow pop-ups or open the app in a new tab, then tap Sign in again.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Sign-in window closed. Tap Sign in whenever you are ready.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Sign-in is not allowed from this link yet. Try opening the app from AI Studio or ask to check Firebase Auth domains.';
+  }
+  return 'Could not sign in right now. Please try again.';
+}
 
 function isSafeCloudUrl(val, fallback = '') {
   if (typeof val !== 'string') return fallback;
-  const trimmed = val.trim().slice(0, 1500);
+  const trimmed = val.replace(/[\r\n]/g, '').trim();
+  const safe = clampStr(trimmed, 1500);
   if (
-    trimmed === '' ||
-    trimmed.startsWith('/src/assets/') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://')
+    safe === '' ||
+    safe.startsWith('/src/assets/') ||
+    safe.startsWith('./src/assets/') ||
+    safe.startsWith('/assets/') ||
+    safe.startsWith('./assets/') ||
+    safe.startsWith('https://') ||
+    safe.startsWith('http://')
   ) {
-    return trimmed;
+    return safe;
   }
   return fallback;
 }
 
-function clampStr(val, maxLen) {
-  return String(val ?? '').slice(0, maxLen);
+const utf8Encoder = new TextEncoder();
+function clampStr(val, maxBytes) {
+  let str = String(val ?? '');
+  if (utf8Encoder.encode(str).length <= maxBytes) return str;
+  // Trim cleanly without exceeding UTF-8 byte cap in Firestore Rules
+  let lo = 0;
+  let hi = str.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (utf8Encoder.encode(str.slice(0, mid)).length <= maxBytes) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return str.slice(0, lo);
 }
 
 function buildCloudPayload(srcState, ownerUid, existingCreatedAt) {
@@ -120,123 +158,128 @@ function buildCloudPayload(srcState, ownerUid, existingCreatedAt) {
     return isSafeCloudUrl(val, fallback);
   };
 
+  const rawVol = Number(srcState.music?.volume);
+  const safeVol = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 0.65;
+  const cleanTitle = (srcState.siteTitle || '').trim() || 'Winter Letter';
+
   const payload = {
-    siteTitle: clampStr(srcState.siteTitle || 'Winter Letter', 120),
+    siteTitle: clampStr(cleanTitle, 120),
     navLabels: {
-      letter: clampStr(srcState.navLabels.letter, 40),
-      gallery: clampStr(srcState.navLabels.gallery, 40),
-      surprises: clampStr(srcState.navLabels.surprises, 40),
-      newYear: clampStr(srcState.navLabels.newYear, 40),
+      letter: clampStr(srcState.navLabels?.letter, 40),
+      gallery: clampStr(srcState.navLabels?.gallery, 40),
+      surprises: clampStr(srcState.navLabels?.surprises, 40),
+      newYear: clampStr(srcState.navLabels?.newYear, 40),
     },
     scenes: {
-      heroBg: checkMedia(srcState.scenes.heroBg, DEFAULT_SCENES.heroBg),
-      treeImg: checkMedia(srcState.scenes.treeImg, DEFAULT_SCENES.treeImg),
-      newYearBg: checkMedia(srcState.scenes.newYearBg, DEFAULT_SCENES.newYearBg),
+      heroBg: checkMedia(srcState.scenes?.heroBg, DEFAULT_SCENES.heroBg),
+      treeImg: checkMedia(srcState.scenes?.treeImg, DEFAULT_SCENES.treeImg),
+      newYearBg: checkMedia(srcState.scenes?.newYearBg, DEFAULT_SCENES.newYearBg),
     },
     hero: {
-      kicker: clampStr(srcState.hero.kicker, 180),
-      heading: clampStr(srcState.hero.heading, 240),
-      subtitle: clampStr(srcState.hero.subtitle, 500),
-      ctaLabel: clampStr(srcState.hero.ctaLabel, 120),
+      kicker: clampStr(srcState.hero?.kicker, 180),
+      heading: clampStr(srcState.hero?.heading, 240),
+      subtitle: clampStr(srcState.hero?.subtitle, 2500),
+      ctaLabel: clampStr(srcState.hero?.ctaLabel, 120),
     },
     envelope: {
-      sectionKicker: clampStr(srcState.envelope.sectionKicker, 120),
-      sectionHeading: clampStr(srcState.envelope.sectionHeading, 200),
-      recipientLine: clampStr(srcState.envelope.recipientLine, 160),
-      senderLine: clampStr(srcState.envelope.senderLine, 160),
-      hintText: clampStr(srcState.envelope.hintText, 240),
-      replayLabel: clampStr(srcState.envelope.replayLabel, 100),
+      sectionKicker: clampStr(srcState.envelope?.sectionKicker, 120),
+      sectionHeading: clampStr(srcState.envelope?.sectionHeading, 200),
+      recipientLine: clampStr(srcState.envelope?.recipientLine, 160),
+      senderLine: clampStr(srcState.envelope?.senderLine, 160),
+      hintText: clampStr(srcState.envelope?.hintText, 240),
+      replayLabel: clampStr(srcState.envelope?.replayLabel, 100),
     },
     christmasLetter: {
-      heading: clampStr(srcState.christmasLetter.heading, 200),
-      dateLabel: clampStr(srcState.christmasLetter.dateLabel, 120),
-      salutation: clampStr(srcState.christmasLetter.salutation, 160),
-      body: clampStr(srcState.christmasLetter.body, 10000),
-      closing: clampStr(srcState.christmasLetter.closing, 240),
-      signature: clampStr(srcState.christmasLetter.signature, 160),
-      postscript: clampStr(srcState.christmasLetter.postscript, 500),
+      heading: clampStr(srcState.christmasLetter?.heading, 200),
+      dateLabel: clampStr(srcState.christmasLetter?.dateLabel, 120),
+      salutation: clampStr(srcState.christmasLetter?.salutation, 160),
+      body: clampStr(srcState.christmasLetter?.body, 10000),
+      closing: clampStr(srcState.christmasLetter?.closing, 240),
+      signature: clampStr(srcState.christmasLetter?.signature, 160),
+      postscript: clampStr(srcState.christmasLetter?.postscript, 500),
     },
     gallery: {
-      kicker: clampStr(srcState.gallery.kicker, 120),
-      heading: clampStr(srcState.gallery.heading, 200),
-      subtitle: clampStr(srcState.gallery.subtitle, 600),
-      emptyMessage: clampStr(srcState.gallery.emptyMessage, 300),
+      kicker: clampStr(srcState.gallery?.kicker, 120),
+      heading: clampStr(srcState.gallery?.heading, 200),
+      subtitle: clampStr(srcState.gallery?.subtitle, 600),
+      emptyMessage: clampStr(srcState.gallery?.emptyMessage, 300),
     },
     photos: (srcState.photos || []).slice(0, 24).map((p, idx) => {
-      const safeSrc = checkMedia(p.src, '');
+      const safeSrc = checkMedia(p?.src, '');
+      const rawRot = Number(p?.rotation);
       return {
-        id: clampStr(p.id || `photo-${idx + 1}`, 120),
-        type: p.type === 'video' ? 'video' : 'image',
+        id: clampStr(String(p?.id || `photo-${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '-'), 120) || `photo-${idx + 1}`,
+        type: p?.type === 'video' ? 'video' : 'image',
         src: safeSrc,
-        caption: clampStr(p.caption, 400),
-        date: clampStr(p.date, 100),
-        rotation: Number.isFinite(Number(p.rotation)) ? Number(p.rotation) : 0,
-        sticker: ['star', 'moon', 'pine', 'heart', 'none'].includes(p.sticker) ? p.sticker : 'star',
+        caption: clampStr(p?.caption, 400),
+        date: clampStr(p?.date, 100),
+        rotation: Number.isFinite(rawRot) ? rawRot : 0,
+        sticker: ['star', 'moon', 'pine', 'heart', 'none'].includes(p?.sticker) ? p.sticker : 'star',
       };
     }).filter((p) => p.src !== ''),
     surprises: {
-      kicker: clampStr(srcState.surprises.kicker, 120),
-      heading: clampStr(srcState.surprises.heading, 200),
-      subtitle: clampStr(srcState.surprises.subtitle, 600),
-      starNotesHeading: clampStr(srcState.surprises.starNotesHeading, 200),
-      ornaments: (srcState.surprises.ornaments || []).slice(0, 12).map((o, i) => ({
-        id: clampStr(o.id || `orn-${i + 1}`, 80),
-        label: clampStr(o.label, 120),
-        message: clampStr(o.message, 1200),
-        x: Number.isFinite(Number(o.x)) ? Number(o.x) : 50,
-        y: Number.isFinite(Number(o.y)) ? Number(o.y) : 50,
-        color: ['gold', 'burgundy', 'pearl'].includes(o.color) ? o.color : 'gold',
+      kicker: clampStr(srcState.surprises?.kicker, 120),
+      heading: clampStr(srcState.surprises?.heading, 200),
+      subtitle: clampStr(srcState.surprises?.subtitle, 600),
+      starNotesHeading: clampStr(srcState.surprises?.starNotesHeading, 200),
+      ornaments: (srcState.surprises?.ornaments || []).slice(0, 12).map((o, i) => ({
+        id: clampStr(o?.id || `orn-${i + 1}`, 80),
+        label: clampStr(o?.label, 120),
+        message: clampStr(o?.message, 1200),
+        x: Number.isFinite(Number(o?.x)) ? Number(o.x) : 50,
+        y: Number.isFinite(Number(o?.y)) ? Number(o.y) : 50,
+        color: ['gold', 'burgundy', 'pearl'].includes(o?.color) ? o.color : 'gold',
       })),
       gift: {
-        kicker: clampStr(srcState.surprises.gift.kicker, 120),
-        title: clampStr(srcState.surprises.gift.title, 200),
-        closedHint: clampStr(srcState.surprises.gift.closedHint, 240),
-        message: clampStr(srcState.surprises.gift.message, 1500),
-        couponLabel: clampStr(srcState.surprises.gift.couponLabel, 80),
-        couponValue: clampStr(srcState.surprises.gift.couponValue, 260),
+        kicker: clampStr(srcState.surprises?.gift?.kicker, 120),
+        title: clampStr(srcState.surprises?.gift?.title, 200),
+        closedHint: clampStr(srcState.surprises?.gift?.closedHint, 240),
+        message: clampStr(srcState.surprises?.gift?.message, 4000),
+        couponLabel: clampStr(srcState.surprises?.gift?.couponLabel, 80),
+        couponValue: clampStr(srcState.surprises?.gift?.couponValue, 260),
       },
-      starNotes: (srcState.surprises.starNotes || []).slice(0, 6).map((s, i) => ({
-        id: clampStr(s.id || `star-${i + 1}`, 80),
-        title: clampStr(s.title, 120),
-        message: clampStr(s.message, 1200),
+      starNotes: (srcState.surprises?.starNotes || []).slice(0, 6).map((s, i) => ({
+        id: clampStr(s?.id || `star-${i + 1}`, 80),
+        title: clampStr(s?.title, 120),
+        message: clampStr(s?.message, 1200),
       })),
     },
     newYear: {
-      kicker: clampStr(srcState.newYear.kicker, 160),
-      heading: clampStr(srcState.newYear.heading, 240),
-      letterHeading: clampStr(srcState.newYear.letterHeading, 200),
-      salutation: clampStr(srcState.newYear.salutation, 160),
-      body: clampStr(srcState.newYear.body, 10000),
-      closing: clampStr(srcState.newYear.closing, 240),
-      signature: clampStr(srcState.newYear.signature, 160),
-      yearBadge: clampStr(srcState.newYear.yearBadge, 100),
+      kicker: clampStr(srcState.newYear?.kicker, 160),
+      heading: clampStr(srcState.newYear?.heading, 240),
+      letterHeading: clampStr(srcState.newYear?.letterHeading, 200),
+      salutation: clampStr(srcState.newYear?.salutation, 160),
+      body: clampStr(srcState.newYear?.body, 10000),
+      closing: clampStr(srcState.newYear?.closing, 240),
+      signature: clampStr(srcState.newYear?.signature, 160),
+      yearBadge: clampStr(srcState.newYear?.yearBadge, 100),
     },
     finale: {
-      kicker: clampStr(srcState.finale.kicker, 160),
-      heading: clampStr(srcState.finale.heading, 240),
-      message: clampStr(srcState.finale.message, 2500),
-      signaturePrefix: clampStr(srcState.finale.signaturePrefix, 200),
-      signatureName: clampStr(srcState.finale.signatureName, 160),
-      wishButtonLabel: clampStr(srcState.finale.wishButtonLabel, 100),
-      fireworkButtonLabel: clampStr(srcState.finale.fireworkButtonLabel, 100),
+      kicker: clampStr(srcState.finale?.kicker, 160),
+      heading: clampStr(srcState.finale?.heading, 240),
+      message: clampStr(srcState.finale?.message, 2500),
+      signaturePrefix: clampStr(srcState.finale?.signaturePrefix, 200),
+      signatureName: clampStr(srcState.finale?.signatureName, 160),
+      wishButtonLabel: clampStr(srcState.finale?.wishButtonLabel, 100),
+      fireworkButtonLabel: clampStr(srcState.finale?.fireworkButtonLabel, 100),
     },
     music: {
-      src: checkMedia(srcState.music.src, ''),
-      title: clampStr(srcState.music.title, 180),
-      autoPlayOnOpen: srcState.music.autoPlayOnOpen !== false,
-      loop: srcState.music.loop !== false,
-      volume: Math.max(0, Math.min(1, Number(srcState.music.volume ?? 0.65))),
+      src: checkMedia(srcState.music?.src, ''),
+      title: clampStr(srcState.music?.title, 180),
+      autoPlayOnOpen: srcState.music?.autoPlayOnOpen !== false,
+      loop: srcState.music?.loop !== false,
+      volume: safeVol,
     },
     theme: {
-      accent: ['gold', 'burgundy', 'silver'].includes(srcState.theme.accent)
+      accent: ['gold', 'burgundy', 'silver'].includes(srcState.theme?.accent)
         ? srcState.theme.accent
         : 'gold',
-      snowIntensity: ['gentle', 'cozy', 'heavy'].includes(srcState.theme.snowIntensity)
+      snowIntensity: ['gentle', 'cozy', 'heavy'].includes(srcState.theme?.snowIntensity)
         ? srcState.theme.snowIntensity
         : 'cozy',
-      showFairyLights: Boolean(srcState.theme.showFairyLights),
+      showFairyLights: Boolean(srcState.theme?.showFairyLights),
     },
-    ownerId: existingCreatedAt ? cloudOwnerId : ownerUid,
+    ownerId: existingCreatedAt && cloudOwnerId ? cloudOwnerId : ownerUid,
     createdAt: existingCreatedAt || serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -259,17 +302,26 @@ async function loadCloudLetter() {
   }
 }
 
-async function saveLetterToCloud() {
+async function saveLetterToCloud(options = {}) {
+  const { skipIfUnchanged = false } = options;
   if (!currentUser) {
-    setCloudStatus('Please sign in first to save online.');
+    setCloudStatus('Tap Sign in first so your edits save online.');
     return;
   }
-  if (!currentUser.emailVerified || currentUser.email !== OWNER_EMAIL) {
-    setCloudStatus(`Sign in with ${OWNER_EMAIL} to save edits online.`);
+  if (!isVerifiedOwnerUser(currentUser)) {
+    setCloudStatus(`Please sign in with ${OWNER_EMAIL} to save edits online.`);
     return;
   }
-  setCloudStatus('Saving online…');
+
   try {
+    const { payload: previewPayload } = buildCloudPayload(state, currentUser.uid, cloudCreatedAt);
+    const { createdAt: _c, updatedAt: _u, ...comparable } = previewPayload;
+    const nextJson = JSON.stringify(comparable);
+    if (skipIfUnchanged && lastSavedCloudJson === nextJson) {
+      return;
+    }
+
+    setCloudStatus('Saving online…');
     const ref = doc(db, CLOUD_COLLECTION, CLOUD_DOC_ID);
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
@@ -280,23 +332,46 @@ async function saveLetterToCloud() {
       cloudOwnerId = null;
     }
     const { payload, localOnlyCount } = buildCloudPayload(state, currentUser.uid, cloudCreatedAt);
-    await setDoc(ref, payload);
+    try {
+      await setDoc(ref, payload);
+    } catch (writeErr) {
+      if (writeErr && writeErr.code === 'permission-denied') {
+        await currentUser.getIdToken(true);
+        const { payload: retryPayload } = buildCloudPayload(state, currentUser.uid, cloudCreatedAt);
+        await setDoc(ref, retryPayload);
+      } else {
+        throw writeErr;
+      }
+    }
     const savedSnap = await getDoc(ref);
     if (savedSnap.exists()) {
       cloudCreatedAt = savedSnap.data().createdAt || cloudCreatedAt;
       cloudOwnerId = savedSnap.data().ownerId || cloudOwnerId;
     }
+    const { createdAt: _sc, updatedAt: _su, ...savedComparable } = payload;
+    lastSavedCloudJson = JSON.stringify(savedComparable);
+
     if (localOnlyCount > 0) {
       setCloudStatus(
-        `Saved online! (${localOnlyCount} device-uploaded file(s) stay local only — paste https:// links to share media too.)`
+        `Text saved online! (${localOnlyCount} photo/video/song uploaded from your device stays in this browser.)`
       );
     } else {
-      setCloudStatus('Saved online! Anyone with the link now sees your edits.');
+      setCloudStatus('Saved online! Everyone with the link sees your latest edits.');
     }
   } catch (error) {
-    setCloudStatus('Could not save online. Check console for details.');
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const detail = code ? ` (${code})` : '';
+    setCloudStatus(`Could not save online right now${detail}. Please sign out & sign back in, or share this message.`);
     handleFirestoreError(error, OperationType.WRITE, CLOUD_PATH);
   }
+}
+
+function scheduleCloudSave() {
+  if (!isVerifiedOwnerUser()) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(() => {
+    saveLetterToCloud({ skipIfUnchanged: true }).catch(() => {});
+  }, 2500);
 }
 
 function setCloudStatus(msg) {
@@ -312,15 +387,15 @@ function updateCloudAuthUI() {
   if (currentUser) {
     authBtn.textContent = 'Sign out';
     syncBtn.hidden = false;
-    if (currentUser.email === OWNER_EMAIL) {
-      setCloudStatus(`Signed in as ${currentUser.email}. Click Save Online to publish your edits.`);
+    if (isVerifiedOwnerUser(currentUser)) {
+      setCloudStatus('Signed in! Tap Save Now — after that, edits auto-save online.');
     } else {
-      setCloudStatus(`Signed in as ${currentUser.email}. Use ${OWNER_EMAIL} to save online.`);
+      setCloudStatus(`Signed in as ${currentUser.email}. Please switch to ${OWNER_EMAIL} to save online.`);
     }
   } else {
     authBtn.textContent = 'Sign in';
     syncBtn.hidden = true;
-    setCloudStatus('Sign in to save your edits online for anyone with the link.');
+    setCloudStatus('Sign in once with Google so your edits save online for everyone.');
   }
 }
 
@@ -328,102 +403,148 @@ function updateCloudAuthUI() {
 // 1. DEFAULT EDITABLE CONTENT & STATE
 // ==========================================================================
 const DEFAULT_SCENES = {
-  heroBg: '/src/assets/images/winter_night_hero_1797723486329.jpg',
-  treeImg: '/src/assets/images/christmas_tree_spotlight_1797723486642.jpg',
-  newYearBg: '/src/assets/images/new_year_sky_bg_1797723485484.jpg',
+  heroBg: './src/assets/images/winter_night_hero_1797723486329.jpg',
+  treeImg: './src/assets/images/christmas_tree_spotlight_1797723486642.jpg',
+  newYearBg: './src/assets/images/new_year_sky_bg_1797723485484.jpg',
 };
 
 const DEFAULT_CONTENT = {
-  siteTitle: 'Winter Letter',
+  siteTitle: 'A little something for you, Ireneo!',
   navLabels: {
-    letter: 'Letter',
+    letter: 'Ireneo',
     gallery: 'Gallery',
     surprises: 'Surprises',
     newYear: 'New Year 2027',
   },
   scenes: { ...DEFAULT_SCENES },
   hero: {
-    kicker: 'December 2026 · A Keepsake Night',
-    heading: 'A Little Christmas Surprise for You',
-    subtitle: 'Someone prepared something special for you this Christmas.',
-    ctaLabel: 'Open Your Christmas Surprise',
+    kicker: 'To My Greatest Friend!',
+    heading: 'Merry Christmas, Ren! And an early Happy New Year!',
+    subtitle: `Since you've made a website for me, why not make one for you too? HAHAHA.
+
+I know life has been so draining lately, and grabe ka strong nimo, Ireneo! But I just wanted to let you know and remind you that you don't always have to be strong. Okay ra jud kaayo nga maka-feel tag kakapoy. Sometimes, we just need to take a break and accept that there will be days when things don't go as planned.
+
+Ayaw kalimot ug amping sa imong kaugalingon, ha? I hope you give yourself the same kindness and understanding that you give to other people. You deserve to rest, to be happy, and to experience good things, too.
+
+I know what you've been going through, and thank you for sharing those things with me and for trusting me. I hope this little website reminds you that someone appreciates you and is wishing you nothing but good things.
+
+So, this Christmas, I hope you find little reasons to smile, moments of peace, and people who make life a little lighter.
+
+Merry Christmas, Ren! And advance Happy New Year! Amping kanunay!`,
+    ctaLabel: 'Take your time to read it.',
   },
   envelope: {
-    sectionKicker: 'Chapter One',
-    sectionHeading: 'A Letter Sealed Under the Moon',
-    recipientLine: 'To Someone Special',
-    senderLine: 'With warm wishes',
+    sectionKicker: '',
+    sectionHeading: 'A little note from me to you!',
+    recipientLine: 'To Ireneo Troyo',
+    senderLine: 'i-open ren kay makuratan ka HAHAHAHAHAAHA char.',
     hintText: 'Click the wax seal to open your letter',
     replayLabel: 'Seal & Replay Envelope',
   },
   christmasLetter: {
-    heading: 'My Christmas Letter to You',
-    dateLabel: 'December 25, 2026',
-    salutation: 'Dear [Name],',
+    heading: 'Basaha Ni Kay Libre Ra Ni',
+    dateLabel: 'December 20, 2026',
+    salutation: 'Dear Ireneo,',
     body: `As Christmas approaches, I wanted to make something a little different for you. Instead of sending an ordinary greeting, I wanted to create something that you could open and remember.
 
-[INSERT MY PERSONAL CHRISTMAS MESSAGE HERE]
+Aha man ko magsugod? haha bitaw
+
+Funny how life works, no? HAHAHA. We've known each other since Grade 10, and if you still remember, naa koy crush nimo ato nga time. And the funny thing is, kabalo jud ka ana! 😭
+
+Then after Grade 10, you told me nga makakita ra kog lain nga crush, and eventually, we lost contact. Four years have passed, and honestly, I thought that was just how things would stay.
+
+But who would've thought nga ikaw pa diay ang unang mo-chat balik? HAHAHA. I still remember how surprised I was when you contacted me during my second year in college. I really wasn't expecting that at all!
+
+I'm also thankful that I finally got to hear your side of the story and understand what really happened back then and why you left. It was something I never expected we'd get to talk about again after all those years.
+
+It's funny how someone from your past can suddenly find their way back into your life. A lot of things have changed since Grade 10, but I'm glad we got the chance to reconnect and get to know each other again.
+
+And you know what's funny? It's been around four years since we last saw each other, and until now, wala pa gihapon ta nagkita balik! HAHAHA. Hopefully, we finally get to find time to meet soon. It would be nice to catch up in person instead of just through chats. Basin lahi na atong nawng in person HAHAHA!
+
+But seriously, I also want to thank you. Thank you for being one of the people who make life feel a little lighter lately. Salamat kaayo for being a good friend to me, for making me smile, for listening, and for sharing parts of your life with me. I hope you know how much I appreciate you.
+
+So, this Christmas, I hope you find little reasons to smile, moments of peace, and people who make life a little lighter. I hope the coming year brings you more opportunities, happiness, and reasons to be proud of yourself.
+
+Merry Christmas, Ren! And advance Happy New Year! Thank you for being a good friend. Hopefully, magkita na jud ta puhon! HAHAHA. Amping kanunay!
 
 I hope this little surprise makes you smile.`,
-    closing: 'Warmly, under the winter stars,',
-    signature: '[Your Name]',
-    postscript: 'P.S. Scroll slowly — there are a few little surprises tucked inside.',
+    closing: 'I hate you, but not hating you!',
+    signature: 'Emelyn',
+    postscript: 'Could you please scroll slowly as I have a few little surprises tucked inside.',
   },
   gallery: {
-    kicker: 'Chapter Two',
-    heading: 'Quiet Moments We Kept',
+    kicker: '',
+    heading: 'Take time to watch each video',
     subtitle:
-      'A scrapbook of favorite photos, videos, and warm moments worth keeping. Open Edit Mode anytime to upload videos, swap pictures, or rearrange memories.',
-    emptyMessage: 'No photos or videos yet. Open Edit Mode → Media to upload your memories.',
+      "A collection of words to remind you that brighter days are coming. Bisan usahay lisod ang tanan, ayaw kawa ug paglaom. You've made it through so many days you thought you couldn't handle. So, keep going, Ren. Proud kaayo jud ko nimo!",
+    emptyMessage: 'No photographs yet. Open Edit Mode to upload your favorite moments.',
   },
   photos: [
     {
-      id: 'photo-1',
-      type: 'image',
-      src: '/src/assets/images/scrapbook_photo_cocoa_1797723486251.jpg',
-      caption: 'Warm cocoa & quiet evenings while snow drifted outside',
-      date: 'Winter Memory 01',
-      rotation: -2.4,
-      sticker: 'star',
-    },
-    {
-      id: 'photo-2',
-      type: 'image',
-      src: '/src/assets/images/scrapbook_photo_lantern_1797723485799.jpg',
-      caption: 'Lantern light and long conversations after dark',
-      date: 'Winter Memory 02',
-      rotation: 1.9,
+      id: 'media-1797726292663-bm50',
+      type: 'video',
+      src: './assets/aistudio/you_deserve_a_kind_world.mp4',
+      caption: 'You deserve a kind world',
+      date: '',
+      rotation: 1.8,
       sticker: 'moon',
     },
     {
-      id: 'photo-3',
+      id: 'media-1797726419407-26lo',
       type: 'image',
-      src: '/src/assets/images/scrapbook_photo_keepsake_1797723486339.jpg',
-      caption: 'Every small detail saved just for you',
-      date: 'Winter Memory 03',
-      rotation: -1.3,
-      sticker: 'pine',
+      src: './assets/aistudio/little_ireneo.jpg',
+      caption:
+        "To little Ireneo, look how far you've come! Amping always!. The world still has so many beautiful things waiting for you.",
+      date: '',
+      rotation: -1.9,
+      sticker: 'star',
+    },
+    {
+      id: 'media-1797726590344-bbqd',
+      type: 'video',
+      src: './assets/aistudio/dont_hide_your_pain.mp4',
+      caption: "don't hide your pain, Ren.",
+      date: '',
+      rotation: -1.9,
+      sticker: 'moon',
+    },
+    {
+      id: 'media-1797726735007-j5yx',
+      type: 'video',
+      src: './assets/aistudio/you_ll_be_okay_1d3a1e71.mp4',
+      caption: 'you’ll be okay, just pray and pray',
+      date: '',
+      rotation: 1.5,
+      sticker: 'moon',
+    },
+    {
+      id: 'media-1797726795158-awox',
+      type: 'video',
+      src: './assets/aistudio/Sending_virtual_hugs_to_everyone_fighting_their_silent_battles._You_re_not_alone._cc034475.mp4',
+      caption: 'Sending virtual hugs to you!',
+      date: '',
+      rotation: -1.2,
+      sticker: 'moon',
     },
   ],
   surprises: {
-    kicker: 'Chapter Three',
-    heading: 'Little Christmas Surprises',
+    kicker: '',
+    heading: 'A little surprise for you, Ren. Hope you will like it.',
     subtitle:
-      'Click the glowing ornaments on the tree, unwrap the velvet gift box, and tap the twinkling stars for hidden notes.',
+      'Could you please click the glowing ornaments on the tree, unwrap the velvet gift box, and tap the twinkling stars for hidden notes.',
     ornaments: [
       {
         id: 'orn-1',
-        label: 'First Wish',
-        message: 'Thank you for bringing warmth into even the coldest, quietest days of this year.',
+        label: '',
+        message: 'Thank you for bringing warmth into my life.',
         x: 47,
         y: 26,
         color: 'gold',
       },
       {
         id: 'orn-2',
-        label: 'A Favorite Memory',
-        message:
-          'I still smile every time I think about the moments we laughed without checking the clock.',
+        label: '',
+        message: 'I will never ever forget you!',
         x: 56,
         y: 38,
         color: 'burgundy',
@@ -431,14 +552,14 @@ I hope this little surprise makes you smile.`,
       {
         id: 'orn-3',
         label: 'Little Truth',
-        message: 'You make ordinary days feel softly lit, like fairy lights behind frosted glass.',
+        message: 'You make ordinary days feel soft just by making life dili bug-at.',
         x: 37,
         y: 48,
         color: 'pearl',
       },
       {
         id: 'orn-4',
-        label: 'Christmas Cheer',
+        label: '',
         message:
           'May your December smell like pine, cinnamon, and peace that stays long after the holidays.',
         x: 61,
@@ -447,7 +568,7 @@ I hope this little surprise makes you smile.`,
       },
       {
         id: 'orn-5',
-        label: 'Kind Reminder',
+        label: '',
         message: 'Never forget how deeply appreciated you are, even on the days you feel tired.',
         x: 44,
         y: 65,
@@ -455,7 +576,7 @@ I hope this little surprise makes you smile.`,
       },
       {
         id: 'orn-6',
-        label: 'For Always',
+        label: '',
         message: 'Wherever next year carries us, I am grateful our paths crossed here.',
         x: 55,
         y: 74,
@@ -463,50 +584,69 @@ I hope this little surprise makes you smile.`,
       },
     ],
     gift: {
-      kicker: 'Wrapped Just for You',
-      title: 'A Little Velvet Gift',
-      closedHint: 'Tap the ribbon to unwrap your gift',
-      message:
-        'This little box holds a promise: unhurried evenings, honest laughter, warm drinks, and someone cheering loudly for every dream you chase.',
-      couponLabel: 'Good For',
-      couponValue: 'One unforgettable winter evening & coffee date on me',
+      kicker: 'This is for u, Ren.',
+      title: 'To My Dearest, Ireneo mah friend',
+      closedHint: 'Could you please tap the ribbon to unwrap your gift',
+      message: `I guess this little box is my way of wishing you more good days, random adventures, genuine laughter, and memories that we haven't made yet. Sometimes, it's the simple things that make life special, like having someone to talk to, laughing over the most random things, or just enjoying a peaceful day without worrying too much about everything.
+
+I hope you get to do more of the things that make you happy. I hope you get opportunities to explore, try new things, and experience moments that make you feel excited about life again. And most importantly, I hope you don't forget to enjoy the process while working towards the things you want.
+
+I know you have your own dreams and plans, and I hope you get to achieve them one by one. There will be good days and not-so-good days, and that's completely fine. Just keep going at your own pace, and don't forget to give yourself a break when you need one. I'm sure little by little, you'll get where you want to be.
+
+Also, I hope we get to make more memories together. HAHAHA. Imagine, four years na diay since Grade 10, and wala pa gihapon ta nagkita balik! Unsa na lang kaha atong reaction if magkita na jud ta puhon? 😭 I hope we finally find time for that. It would be nice to catch up in person, share stories, and laugh about all the things we've missed over the years.
+
+And whenever things get overwhelming, I hope you remember that you don't always have to figure things out on your own. It's okay to talk about what's bothering you, to admit that you're tired, or simply to take a step back from everything. You deserve the same understanding and kindness that you give to others.
+
+Anyway, I just want you to know that I'm genuinely rooting for you. I'll be happy to hear about your little achievements, your random stories, and even the small things that make your day. You don't have to do something extraordinary for me to be happy for you. Seeing you do well and become happier is already something worth celebrating.
+
+So here's to more conversations, more random chikas, more laughter, and hopefully, more memories together. I hope the coming years bring you closer to the things you've been working and wishing for.
+
+Rooting for you always, Ren. Amping kanunay, and see you soon puhon!`,
+      couponLabel: '',
+      couponValue: '',
     },
     starNotesHeading: 'Secret Notes Behind the Stars',
     starNotes: [
       {
         id: 'star-1',
-        title: 'North Star',
+        title: '',
         message: 'May you always feel guided toward places and people that feel like home.',
       },
       {
         id: 'star-2',
-        title: 'Crescent Wish',
+        title: '',
         message:
           'I hope 2027 surprises you with gentler mornings and bigger joys than you dared to ask for.',
       },
       {
         id: 'star-3',
-        title: 'Midnight Spark',
+        title: '',
         message:
           'Keep your soft heart and your curious spirit — they are the rarest gifts you carry.',
       },
     ],
   },
   newYear: {
-    kicker: 'Chapter Four · Welcome 2027',
+    kicker: 'A LITTLE NOTE BEFORE THE NEW YEAR',
     heading: 'Before the Year Ends...',
-    letterHeading: 'A Note for the Year Ahead',
-    salutation: 'Dear [Name],',
-    body: `Another year is coming to an end, and a new chapter is about to begin.
+    letterHeading: 'One More Thing I Want to Tell You',
+    salutation: 'Dear Ireneo,',
+    body: `As another year begins, I just want to wish you a wonderful 2027!
 
-[INSERT MY PERSONAL NEW YEAR MESSAGE HERE]
+I hope this year brings you more happiness, good health, new opportunities, and success in everything you do. I hope you get to achieve the goals you've been working on, try new things, visit places you've always wanted to go, and make more memories along the way.
+
+I hope you have more reasons to smile, more days to enjoy, and fewer things to worry about. Don't pressure yourself too much about the future. Take things one step at a time and remember to enjoy the little moments, too.
+
+May this year bring you good experiences, new adventures, and plenty of unexpected blessings. And hopefully, we finally get to see each other again this year! HAHAHA. It's about time!
+
+Wishing you all the best this 2027. I hope it's a really good year for you. Happy New Year, Ren!
 
 May 2027 bring you happiness, good health, new opportunities, unexpected blessings, and beautiful memories.
 
 Here's to another year of possibilities!`,
-    closing: 'Raising a quiet wish to midnight,',
-    signature: '[Your Name]',
-    yearBadge: 'Welcome 2027',
+    closing: "Here's to a wonderful year ahead!",
+    signature: 'Emelyn',
+    yearBadge: '2027',
   },
   finale: {
     kicker: 'Until the Stars Align Again',
@@ -514,16 +654,16 @@ Here's to another year of possibilities!`,
     message:
       'Thank you for being part of my year. I hope life gives you countless reasons to smile. Always take care of yourself, and may beautiful things find their way to you.',
     signaturePrefix: 'With love and warm wishes,',
-    signatureName: '[YOUR NAME]',
+    signatureName: 'Emelyn',
     wishButtonLabel: 'Send a Shooting Star',
     fireworkButtonLabel: 'Launch Fireworks',
   },
   music: {
-    src: '',
-    title: 'Winter Music Box',
+    src: './assets/aistudio/elysianlyricsss_-_7584950093523062034_8695c66e.mp4',
+    title: 'Look After You',
     autoPlayOnOpen: true,
     loop: true,
-    volume: 0.65,
+    volume: 1,
   },
   theme: {
     accent: 'gold',
@@ -558,8 +698,10 @@ const DB_NAME = 'winter_letter_keepsake_db';
 const DB_VERSION = 2;
 const STORE_CONTENT = 'keepsake';
 const STORE_MEDIA = 'media_blobs';
-const RECORD_KEY = 'current';
-const LS_KEY = 'winter_letter_keepsake_v2';
+const RECORD_KEY = 'ireneo_final_v2';
+const LS_KEY = 'winter_letter_ireneo_v2';
+let activeRecordKey = RECORD_KEY;
+let activeLsKey = LS_KEY;
 
 function openDB() {
   return new Promise((resolve) => {
@@ -636,6 +778,103 @@ function getDisplayUrl(src) {
   return src;
 }
 
+function extractYouTubeId(url) {
+  const m = String(url || '').match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
+  );
+  return m ? m[1] : null;
+}
+
+function extractGoogleDriveId(url) {
+  const s = String(url || '');
+  const m1 = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i);
+  if (m1) return m1[1];
+  const m2 = s.match(/drive\.google\.com\/(?:open|uc)\?[^#]*[?&]id=([A-Za-z0-9_-]+)/i);
+  if (m2) return m2[1];
+  const m3 = s.match(/drive\.google\.com\/thumbnail\?[^#]*[?&]id=([A-Za-z0-9_-]+)/i);
+  if (m3) return m3[1];
+  return null;
+}
+
+function normalizeDropboxUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname.includes('dropbox.com')) return null;
+    parsed.searchParams.delete('dl');
+    parsed.searchParams.set('raw', '1');
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function resolveMediaInfo(src, preferredKind = 'image') {
+  const display = getDisplayUrl(src);
+  if (!display) {
+    return { kind: preferredKind, directUrl: '', embedUrl: null, thumbUrl: '' };
+  }
+  if (
+    display.startsWith('blob:') ||
+    display.startsWith('data:') ||
+    display.startsWith('/src/assets/') ||
+    display.startsWith('./src/assets/') ||
+    display.startsWith('/assets/') ||
+    display.startsWith('./assets/')
+  ) {
+    return {
+      kind: preferredKind,
+      directUrl: display,
+      embedUrl: null,
+      thumbUrl: preferredKind === 'image' ? display : '',
+    };
+  }
+  const ytId = extractYouTubeId(display);
+  if (ytId) {
+    return {
+      kind: 'video',
+      directUrl: display,
+      embedUrl: `https://www.youtube.com/embed/${ytId}?rel=0`,
+      thumbUrl: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+    };
+  }
+  const driveId = extractGoogleDriveId(display);
+  if (driveId) {
+    if (preferredKind === 'video') {
+      return {
+        kind: 'video',
+        directUrl: display,
+        embedUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+        thumbUrl: `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`,
+      };
+    }
+    if (preferredKind === 'audio') {
+      return {
+        kind: 'audio',
+        directUrl: `https://drive.google.com/uc?export=download&id=${driveId}`,
+        embedUrl: null,
+        thumbUrl: '',
+      };
+    }
+    const imgUrl = `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`;
+    return { kind: 'image', directUrl: imgUrl, embedUrl: null, thumbUrl: imgUrl };
+  }
+  const dropboxUrl = normalizeDropboxUrl(display);
+  if (dropboxUrl) {
+    return {
+      kind: preferredKind,
+      directUrl: dropboxUrl,
+      embedUrl: null,
+      thumbUrl: preferredKind === 'image' ? dropboxUrl : '',
+    };
+  }
+  return {
+    kind: preferredKind,
+    directUrl: display,
+    embedUrl: null,
+    thumbUrl: preferredKind === 'image' ? display : '',
+  };
+}
+
 async function hydrateAllMediaUrls() {
   const keys = [
     state.scenes.heroBg,
@@ -683,6 +922,14 @@ function mergeContent(partial) {
   };
 }
 
+function isValidContentRecord(val) {
+  return Boolean(
+    val &&
+      typeof val === 'object' &&
+      (val.hero || val.christmasLetter || Array.isArray(val.photos))
+  );
+}
+
 async function loadState() {
   const db = await openDB();
   if (db) {
@@ -693,14 +940,24 @@ async function loadState() {
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
       });
-      if (stored) return mergeContent(stored);
+      if (isValidContentRecord(stored)) {
+        activeRecordKey = RECORD_KEY;
+        return mergeContent(stored);
+      }
     } catch {
       // fall through
     }
   }
+
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) return mergeContent(JSON.parse(raw));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (isValidContentRecord(parsed)) {
+        activeLsKey = LS_KEY;
+        return mergeContent(parsed);
+      }
+    }
   } catch {
     // ignore
   }
@@ -717,7 +974,7 @@ function scheduleSave() {
       try {
         await new Promise((resolve) => {
           const tx = db.transaction(STORE_CONTENT, 'readwrite');
-          tx.objectStore(STORE_CONTENT).put(state, RECORD_KEY);
+          tx.objectStore(STORE_CONTENT).put(state, activeRecordKey);
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => resolve(false);
         });
@@ -726,11 +983,12 @@ function scheduleSave() {
       }
     }
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      localStorage.setItem(activeLsKey, JSON.stringify(state));
     } catch {
       // Large videos & high-res photos remain safely saved in IndexedDB
     }
     setSaveStatus('Saved in this browser');
+    scheduleCloudSave();
   }, 220);
 }
 
@@ -1411,15 +1669,15 @@ function setByPath(obj, path, value) {
 
 function applyScenePictures() {
   const heroBg = document.getElementById('hero-bg-layer');
-  const heroUrl = getDisplayUrl(state.scenes.heroBg || DEFAULT_SCENES.heroBg);
+  const heroUrl = resolveMediaInfo(state.scenes.heroBg || DEFAULT_SCENES.heroBg, 'image').directUrl;
   if (heroBg && heroUrl) heroBg.style.backgroundImage = `url("${heroUrl}")`;
 
   const treeImg = document.getElementById('tree-spotlight-img');
-  const treeUrl = getDisplayUrl(state.scenes.treeImg || DEFAULT_SCENES.treeImg);
+  const treeUrl = resolveMediaInfo(state.scenes.treeImg || DEFAULT_SCENES.treeImg, 'image').directUrl;
   if (treeImg && treeUrl) treeImg.src = treeUrl;
 
   const nyBg = document.getElementById('newyear-bg-layer');
-  const nyUrl = getDisplayUrl(state.scenes.newYearBg || DEFAULT_SCENES.newYearBg);
+  const nyUrl = resolveMediaInfo(state.scenes.newYearBg || DEFAULT_SCENES.newYearBg, 'image').directUrl;
   if (nyBg && nyUrl) nyBg.style.backgroundImage = `url("${nyUrl}")`;
 }
 
@@ -1452,6 +1710,15 @@ function applyContentToDOM() {
     nyEl.textContent = state.newYear.body;
   }
 
+  const couponBox = document.getElementById('gift-coupon-box');
+  if (couponBox) {
+    const hasCoupon = Boolean(
+      (state.surprises?.gift?.couponLabel || '').trim() ||
+        (state.surprises?.gift?.couponValue || '').trim()
+    );
+    couponBox.hidden = !hasCoupon;
+  }
+
   renderFairyLights();
   syncSnowCount();
   renderGallery();
@@ -1478,7 +1745,7 @@ function renderGallery() {
 
   state.photos.forEach((item, index) => {
     const isVideo = item.type === 'video';
-    const mediaUrl = getDisplayUrl(item.src);
+    const info = resolveMediaInfo(item.src, isVideo ? 'video' : 'image');
 
     const card = document.createElement('figure');
     card.className = 'polaroid-card';
@@ -1510,13 +1777,25 @@ function renderGallery() {
     wrap.className = 'polaroid-img-wrap';
 
     if (isVideo) {
-      const vid = document.createElement('video');
-      vid.className = 'polaroid-video';
-      vid.src = mediaUrl;
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.preload = 'metadata';
-      wrap.appendChild(vid);
+      if (info.embedUrl) {
+        if (info.thumbUrl) {
+          const thumb = document.createElement('img');
+          thumb.className = 'polaroid-img';
+          thumb.src = info.thumbUrl;
+          thumb.alt = item.caption || `Video ${index + 1}`;
+          thumb.setAttribute('referrerpolicy', 'no-referrer');
+          thumb.loading = 'lazy';
+          wrap.appendChild(thumb);
+        }
+      } else {
+        const vid = document.createElement('video');
+        vid.className = 'polaroid-video';
+        vid.src = info.directUrl;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'metadata';
+        wrap.appendChild(vid);
+      }
 
       const playBadge = document.createElement('span');
       playBadge.className = 'polaroid-play-badge';
@@ -1529,7 +1808,7 @@ function renderGallery() {
     } else {
       const img = document.createElement('img');
       img.className = 'polaroid-img';
-      img.src = mediaUrl;
+      img.src = info.directUrl;
       img.alt = item.caption || `Memory ${index + 1}`;
       img.setAttribute('referrerpolicy', 'no-referrer');
       img.loading = 'lazy';
@@ -1605,9 +1884,14 @@ function resumeMusicIfNeeded() {
 
 function closeLightbox() {
   const vid = document.getElementById('lightbox-video');
+  const embed = document.getElementById('lightbox-embed');
   if (vid) {
     vid.pause();
     vid.src = '';
+  }
+  if (embed) {
+    embed.src = '';
+    embed.hidden = true;
   }
   document.getElementById('lightbox-modal').hidden = true;
   resumeMusicIfNeeded();
@@ -1618,20 +1902,38 @@ function updateLightboxSlide() {
   if (!item) return;
   const img = document.getElementById('lightbox-img');
   const vid = document.getElementById('lightbox-video');
-  const url = getDisplayUrl(item.src);
+  const embed = document.getElementById('lightbox-embed');
+  const info = resolveMediaInfo(item.src, item.type === 'video' ? 'video' : 'image');
 
   if (item.type === 'video') {
     img.hidden = true;
-    vid.hidden = false;
-    vid.src = url;
-    pauseMusicForVideo();
-    vid.play().catch(() => {});
+    if (info.embedUrl && embed) {
+      vid.pause();
+      vid.src = '';
+      vid.hidden = true;
+      embed.hidden = false;
+      embed.src = info.embedUrl;
+      pauseMusicForVideo();
+    } else {
+      if (embed) {
+        embed.src = '';
+        embed.hidden = true;
+      }
+      vid.hidden = false;
+      vid.src = info.directUrl;
+      pauseMusicForVideo();
+      vid.play().catch(() => {});
+    }
   } else {
     vid.pause();
     vid.src = '';
     vid.hidden = true;
+    if (embed) {
+      embed.src = '';
+      embed.hidden = true;
+    }
     img.hidden = false;
-    img.src = url;
+    img.src = info.directUrl;
     img.alt = item.caption || 'Scrapbook photo';
     resumeMusicIfNeeded();
   }
@@ -1713,9 +2015,18 @@ function renderStarNotes() {
 }
 
 function openSurpriseModal(kicker, title, message) {
-  document.getElementById('surprise-modal-kicker').textContent = kicker;
-  document.getElementById('surprise-modal-title').textContent = title;
-  document.getElementById('surprise-modal-message').textContent = message;
+  const kickerEl = document.getElementById('surprise-modal-kicker');
+  const titleEl = document.getElementById('surprise-modal-title');
+  const msgEl = document.getElementById('surprise-modal-message');
+  if (kickerEl) {
+    kickerEl.textContent = kicker || '';
+    kickerEl.hidden = !kicker;
+  }
+  if (titleEl) {
+    titleEl.textContent = title || '';
+    titleEl.hidden = !title;
+  }
+  if (msgEl) msgEl.textContent = message || '';
   document.getElementById('surprise-modal').hidden = false;
 }
 
@@ -1789,7 +2100,7 @@ function makeScenePicker(title, sceneKey) {
 
   const thumb = document.createElement('img');
   thumb.className = 'scene-picker-thumb';
-  thumb.src = getDisplayUrl(state.scenes[sceneKey] || DEFAULT_SCENES[sceneKey]);
+  thumb.src = resolveMediaInfo(state.scenes[sceneKey] || DEFAULT_SCENES[sceneKey], 'image').directUrl;
   thumb.alt = title;
   thumb.setAttribute('referrerpolicy', 'no-referrer');
   row.appendChild(thumb);
@@ -1851,13 +2162,18 @@ function makeScenePicker(title, sceneKey) {
     const val = linkInput.value.trim();
     if (val === '') {
       state.scenes[sceneKey] = DEFAULT_SCENES[sceneKey];
-    } else if (val.startsWith('https://') || val.startsWith('http://') || val.startsWith('/src/assets/')) {
+    } else if (
+      val.startsWith('https://') ||
+      val.startsWith('http://') ||
+      val.startsWith('/src/assets/') ||
+      val.startsWith('./src/assets/')
+    ) {
       state.scenes[sceneKey] = val;
     } else {
       return;
     }
     applyScenePictures();
-    thumb.src = getDisplayUrl(state.scenes[sceneKey] || DEFAULT_SCENES[sceneKey]);
+    thumb.src = resolveMediaInfo(state.scenes[sceneKey] || DEFAULT_SCENES[sceneKey], 'image').directUrl;
     scheduleSave();
   });
   linkLabel.appendChild(linkInput);
@@ -1923,11 +2239,11 @@ function renderEditTab() {
     guide.className = 'howto-card';
     guide.open = true;
     guide.innerHTML = `
-      <summary>How to add videos &amp; change pictures</summary>
+      <summary>Easy way to show your photos &amp; videos online</summary>
       <ol>
-        <li>Click <strong>+ Upload Photos or Videos</strong> to add JPG, PNG, MP4, WebM, or MOV files from your device.</li>
-        <li>To swap any existing photo or video, click <strong>Replace</strong> on its card below, or change backgrounds under <strong>Scene Pictures</strong>.</li>
-        <li><strong>Saving online:</strong> Device uploads stay saved in this browser only. To show custom photos, videos, or backgrounds on someone else's device, paste a direct <strong>https://</strong> link in the card's Direct Link box and click <strong>Save Online</strong>.</li>
+        <li>Upload your photo or video to <strong>YouTube</strong> (unlisted) or <strong>Google Drive</strong> (set sharing to <em>Anyone with the link</em>).</li>
+        <li>Paste that link in the <strong>Add by Link</strong> box right below and click <strong>Add to Gallery</strong>.</li>
+        <li>Uploading straight from your device works too, though it stays saved only in this browser.</li>
       </ol>
     `;
     body.appendChild(guide);
@@ -1936,7 +2252,7 @@ function renderEditTab() {
     const uploadLabel = document.createElement('label');
     uploadLabel.className = 'upload-zone';
     uploadLabel.innerHTML =
-      '<span>+ Upload Photos or Videos</span><small>Supports JPG, PNG, MP4, WebM, MOV — stored unmodified in your browser</small>';
+      '<span>+ Upload Photos or Videos</span><small>JPG, PNG, MP4, WebM, MOV (stays in this browser)</small>';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*,video/*';
@@ -1968,6 +2284,73 @@ function renderEditTab() {
     });
     uploadLabel.appendChild(fileInput);
     gUpload.appendChild(uploadLabel);
+
+    const quickBox = document.createElement('div');
+    quickBox.className = 'quick-link-box';
+    const qInput = document.createElement('input');
+    qInput.type = 'url';
+    qInput.className = 'field-input';
+    qInput.placeholder = 'Paste YouTube, Google Drive, Dropbox, or image/video link…';
+
+    const qRow = document.createElement('div');
+    qRow.className = 'quick-link-controls';
+    const qCheckWrap = document.createElement('label');
+    qCheckWrap.className = 'edit-checkbox-row';
+    const qIsVid = document.createElement('input');
+    qIsVid.type = 'checkbox';
+    const qSpan = document.createElement('span');
+    qSpan.textContent = "It's a video";
+    qCheckWrap.append(qIsVid, qSpan);
+
+    const qAddBtn = document.createElement('button');
+    qAddBtn.type = 'button';
+    qAddBtn.className = 'btn-mini cloud-primary';
+    qAddBtn.textContent = 'Add to Gallery';
+    qAddBtn.addEventListener('click', () => {
+      let val = qInput.value.trim();
+      if (val && !val.startsWith('https://') && !val.startsWith('http://')) {
+        if (/^(www\.|drive\.google\.com|youtu\.be|youtube\.com|dropbox\.com)/i.test(val)) {
+          val = `https://${val}`;
+        }
+      }
+      if (!val || (!val.startsWith('https://') && !val.startsWith('http://'))) {
+        setSaveStatus('Please paste a valid https:// link');
+        setCloudStatus('Please paste a link starting with https:// (like Google Drive or YouTube).');
+        return;
+      }
+      const looksLikeVideo =
+        qIsVid.checked ||
+        Boolean(extractYouTubeId(val)) ||
+        /\.(mp4|webm|mov|m4v)(\?|$)/i.test(val);
+      state.photos.push({
+        id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: looksLikeVideo ? 'video' : 'image',
+        src: val,
+        caption: looksLikeVideo ? 'A Special Video Memory' : 'A Special Memory',
+        date: looksLikeVideo ? 'Video Memory' : 'New Memory',
+        rotation: Number(((Math.random() - 0.5) * 4.4).toFixed(1)),
+        sticker: looksLikeVideo ? 'moon' : 'star',
+      });
+      qInput.value = '';
+      qIsVid.checked = false;
+      renderGallery();
+      renderEditTab();
+      scheduleSave();
+      if (isVerifiedOwnerUser()) {
+        saveLetterToCloud({ skipIfUnchanged: false }).catch(() => {});
+      } else {
+        setCloudStatus('Link added! Tap Sign in → Save Now above to save it online.');
+      }
+    });
+
+    const qNote = document.createElement('p');
+    qNote.className = 'quick-link-note';
+    qNote.textContent = 'Links show on every phone and save online automatically once signed in.';
+
+    qRow.append(qCheckWrap, qAddBtn);
+    quickBox.append(qInput, qRow, qNote);
+    gUpload.appendChild(quickBox);
+
     body.appendChild(gUpload);
 
     const gScenes = makeGroup('Scene Pictures (Change Backgrounds)');
@@ -1989,7 +2372,7 @@ function renderEditTab() {
     const gList = makeGroup(`Scrapbook Media (${state.photos.length})`);
     state.photos.forEach((item, idx) => {
       const isVideo = item.type === 'video';
-      const url = getDisplayUrl(item.src);
+      const info = resolveMediaInfo(item.src, isVideo ? 'video' : 'image');
 
       const card = document.createElement('div');
       card.className = 'edit-photo-item';
@@ -1997,9 +2380,9 @@ function renderEditTab() {
       const top = document.createElement('div');
       top.className = 'edit-photo-top';
 
-      if (isVideo) {
+      if (isVideo && !info.embedUrl) {
         const vThumb = document.createElement('video');
-        vThumb.src = url;
+        vThumb.src = info.directUrl;
         vThumb.className = 'edit-photo-thumb';
         vThumb.muted = true;
         vThumb.playsInline = true;
@@ -2007,7 +2390,7 @@ function renderEditTab() {
         top.appendChild(vThumb);
       } else {
         const thumb = document.createElement('img');
-        thumb.src = url;
+        thumb.src = info.thumbUrl || info.directUrl;
         thumb.alt = item.caption;
         thumb.className = 'edit-photo-thumb';
         thumb.setAttribute('referrerpolicy', 'no-referrer');
@@ -2144,20 +2527,27 @@ function renderEditTab() {
 
       const urlLabel = document.createElement('label');
       urlLabel.className = 'field-label';
-      urlLabel.textContent = 'Direct Link (https:// — syncs online)';
+      urlLabel.textContent = 'Link (YouTube / Google Drive / Dropbox / https://)';
       const urlInput = document.createElement('input');
       urlInput.type = 'url';
       urlInput.className = 'field-input';
       urlInput.placeholder = isVideo
-        ? 'https://example.com/memory.mp4'
-        : 'https://example.com/photo.jpg';
+        ? 'https://youtu.be/... or Google Drive link'
+        : 'Google Drive, Dropbox, or https:// photo link';
       urlInput.value =
         item.src && !item.src.startsWith('idb:') && !item.src.startsWith('data:') ? item.src : '';
       urlInput.addEventListener('change', () => {
         const val = urlInput.value.trim();
-        if (val.startsWith('https://') || val.startsWith('http://') || val.startsWith('/src/assets/')) {
+        if (
+          val.startsWith('https://') ||
+          val.startsWith('http://') ||
+          val.startsWith('/src/assets/') ||
+          val.startsWith('./src/assets/') ||
+          val.startsWith('/assets/') ||
+          val.startsWith('./assets/')
+        ) {
           item.src = val;
-          if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(val)) {
+          if (Boolean(extractYouTubeId(val)) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(val)) {
             item.type = 'video';
           }
           renderGallery();
@@ -2329,11 +2719,11 @@ function renderEditTab() {
 
     const musicUrlLabel = document.createElement('label');
     musicUrlLabel.className = 'field-label';
-    musicUrlLabel.textContent = 'Direct Audio Link (https:// — syncs online)';
+    musicUrlLabel.textContent = 'Song Link (Google Drive, Dropbox, or MP3 link)';
     const musicUrlInput = document.createElement('input');
     musicUrlInput.type = 'url';
     musicUrlInput.className = 'field-input';
-    musicUrlInput.placeholder = 'https://example.com/song.mp3';
+    musicUrlInput.placeholder = 'Paste Dropbox, Google Drive, or .mp3 link…';
     musicUrlInput.value =
       state.music.src && !state.music.src.startsWith('idb:') && !state.music.src.startsWith('data:')
         ? state.music.src
@@ -2829,7 +3219,7 @@ function wireEvents() {
 function syncAudioSource() {
   const audioEl = document.getElementById('bg-audio');
   if (!audioEl) return;
-  const customUrl = getDisplayUrl(state.music?.src || '');
+  const customUrl = resolveMediaInfo(state.music?.src || '', 'audio').directUrl;
   audioEl.loop = state.music.loop !== false;
   audioEl.volume = typeof state.music.volume === 'number' ? state.music.volume : 0.65;
   if (customUrl) {
@@ -2924,13 +3314,13 @@ async function init() {
           await signInWithPopup(auth, googleProvider);
         }
       } catch (err) {
-        setCloudStatus(err instanceof Error ? err.message : 'Sign-in cancelled.');
+        setCloudStatus(getFriendlyAuthError(err));
       }
     });
   }
   if (syncBtn) {
     syncBtn.addEventListener('click', () => {
-      saveLetterToCloud().catch(() => {});
+      saveLetterToCloud({ skipIfUnchanged: false }).catch(() => {});
     });
   }
 

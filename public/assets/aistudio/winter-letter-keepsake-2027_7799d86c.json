@@ -1,0 +1,202 @@
+{
+  "siteTitle": "A little something for you, Ireneo!",
+  "navLabels": {
+    "letter": "Ireneo",
+    "gallery": "Gallery",
+    "surprises": "Surprises",
+    "newYear": "New Year 2027"
+  },
+  "scenes": {
+    "heroBg": "/src/assets/images/winter_night_hero_1797723486329.jpg",
+    "treeImg": "/src/assets/images/christmas_tree_spotlight_1797723486642.jpg",
+    "newYearBg": "/src/assets/images/new_year_sky_bg_1797723485484.jpg"
+  },
+  "hero": {
+    "kicker": "To My Greatest Friend! ",
+    "heading": "Merry Christmas, Ren! And an early Happy New Year!",
+    "subtitle": "Since you've made a website for me, why not make one for you too? HAHAHA.\n\nI know life has been so draining lately, and grabe ka strong nimo, Ireneo! But I just wanted to let you know and remind you that you don't always have to be strong. Okay ra jud kaayo nga maka-feel tag kakapoy. Sometimes, we just need to take a break and accept that there will be days when things don't go as planned.\n\nAyaw kalimot ug amping sa imong kaugalingon, ha? I hope you give yourself the same kindness and understanding that you give to other people. You deserve to rest, to be happy, and to experience good things, too.\n\nI know what you've been going through, and thank you for sharing those things with me and for trusting me. I hope this little website reminds you that someone appreciates you and is wishing you nothing but good things.\n\nSo, this Christmas, I hope you find little reasons to smile, moments of peace, and people who make life a little lighter.\n\nMerry Christmas, Ren! And advance Happy New Year! Amping kanunay! ",
+    "ctaLabel": "Take your time to read it."
+  },
+  "envelope": {
+    "sectionKicker": "",
+    "sectionHeading": "A little note from me to you!",
+    "recipientLine": "To Ireneo Troyo",
+    "senderLine": "i-open ren kay makuratan ka HAHAHAHAHAAHA char.",
+    "hintText": "Click the wax seal to open your letter",
+    "replayLabel": "Seal & Replay Envelope"
+  },
+  "christmasLetter": {
+    "heading": "Basaha Ni Kay Libre Ra Ni",
+    "dateLabel": "December 20, 2026",
+    "salutation": "Dear Ireneo,",
+    "body": "As Christmas approaches, I wanted to make something a little different for you. Instead of sending an ordinary greeting, I wanted to create something that you could open and remember.\n\nAha man ko magsugod? haha bitaw\n\nFunny how life works, no? HAHAHA. We've known each other since Grade 10, and if you still remember, naa koy crush nimo ato nga time. And the funny thing is, kabalo jud ka ana! 😭\n\nThen after Grade 10, you told me nga makakita ra kog lain nga crush, and eventually, we lost contact. Four years have passed, and honestly, I thought that was just how things would stay.\n\nBut who would've thought nga ikaw pa diay ang unang mo-chat balik? HAHAHA. I still remember how surprised I was when you contacted me during my second year in college. I really wasn't expecting that at all!\n\nI'm also thankful that I finally got to hear your side of the story and understand what really happened back then and why you left. It was something I never expected we'd get to talk about again after all those years.\n\nIt's funny how someone from your past can suddenly find their way back into your life. A lot of things have changed since Grade 10, but I'm glad we got the chance to reconnect and get to know each other again.\n\nAnd you know what's funny? It's been around four years since we last saw each other, and until now, wala pa gihapon ta nagkita balik! HAHAHA. Hopefully, we finally get to find time to meet soon. It would be nice to catch up in person instead of just through chats. Basin lahi na atong nawng in person HAHAHA!\n\nBut seriously, I also want to thank you. Thank you for being one of the people who make life feel a little lighter lately. Salamat kaayo for being a good friend to me, for making me smile, for listening, and for sharing parts of your life with me. I hope you know how much I appreciate you.\n\nSo, this Christmas, I hope you find little reasons to smile, moments of peace, and people who make life a little lighter. I hope the coming year brings you more opportunities, happiness, and reasons to be proud of yourself.\n\nMerry Christmas, Ren! And advance Happy New Year! Thank you for being a good friend. Hopefully, magkita na jud ta puhon! HAHAHA. Amping kanunay! \n\nI hope this little surprise makes you smile.",
+    "closing": "I hate you, but not hating you!",
+    "signature": "Emelyn",
+    "postscript": "Could you please scroll slowly as I have a few little surprises tucked inside."
+  },
+  "gallery": {
+    "kicker": "",
+    "heading": "Take time to watch each video",
+    "subtitle": "A collection of words to remind you that brighter days are coming. Bisan usahay lisod ang tanan, ayaw kawa ug paglaom. You've made it through so many days you thought you couldn't handle. So, keep going, Ren. Proud kaayo jud ko nimo!",
+    "emptyMessage": "No photographs yet. Open Edit Mode to upload your favorite moments."
+  },
+  "photos": [
+    {
+      "id": "media-1797726292663-bm50",
+      "type": "video",
+      "src": "https://drive.google.com/file/d/1j3WeEyUgLHTnW85h21gx1hgvVL66aENL/view?usp=sharing",
+      "caption": "You deserve a kind world",
+      "date": "",
+      "rotation": 1.8,
+      "sticker": "moon"
+    },
+    {
+      "id": "media-1797726419407-26lo",
+      "type": "image",
+      "src": "https://drive.google.com/file/d/12SirOwR7HzMdXWDJpg4JMOm3rxhRWXXw/view?usp=sharing",
+      "caption": "To little Ireneo, look how far you've come! Amping always!. The world still has so many beautiful things waiting for you.",
+      "date": "",
+      "rotation": -1.9,
+      "sticker": "star"
+    },
+    {
+      "id": "media-1797726590344-bbqd",
+      "type": "video",
+      "src": "https://drive.google.com/file/d/1ChVFaYqS9hYgO6izVtb_ibn6fkaI9XoO/view?usp=sharing",
+      "caption": "don't hide your pain, Ren.",
+      "date": "",
+      "rotation": -1.9,
+      "sticker": "moon"
+    },
+    {
+      "id": "media-1797726735007-j5yx",
+      "type": "video",
+      "src": "https://drive.google.com/file/d/11BzjpS_xD07_1hFfwuB_cYTP9WlaAfJc/view?usp=sharing",
+      "caption": "you’ll be okay, just pray and pray",
+      "date": "",
+      "rotation": 1.5,
+      "sticker": "moon"
+    },
+    {
+      "id": "media-1797726795158-awox",
+      "type": "video",
+      "src": "https://drive.google.com/file/d/1xAsXKC5PKRUWsEPh4emkS-y6BN41pwPX/view?usp=sharing",
+      "caption": "Sending virtual hugs to you!",
+      "date": "",
+      "rotation": -1.2,
+      "sticker": "moon"
+    }
+  ],
+  "surprises": {
+    "kicker": "",
+    "heading": "A little surprise for you, Ren. Hope you will like it.",
+    "subtitle": "Could you please click the glowing ornaments on the tree, unwrap the velvet gift box, and tap the twinkling stars for hidden notes.",
+    "ornaments": [
+      {
+        "id": "orn-1",
+        "label": "",
+        "message": "Thank you for bringing warmth into my life.",
+        "x": 47,
+        "y": 26,
+        "color": "gold"
+      },
+      {
+        "id": "orn-2",
+        "label": "",
+        "message": "I will never ever forget you!",
+        "x": 56,
+        "y": 38,
+        "color": "burgundy"
+      },
+      {
+        "id": "orn-3",
+        "label": "Little Truth",
+        "message": "You make ordinary days feel soft just by making life dili bug-at.",
+        "x": 37,
+        "y": 48,
+        "color": "pearl"
+      },
+      {
+        "id": "orn-4",
+        "label": "",
+        "message": "May your December smell like pine, cinnamon, and peace that stays long after the holidays.",
+        "x": 61,
+        "y": 55,
+        "color": "gold"
+      },
+      {
+        "id": "orn-5",
+        "label": "",
+        "message": "Never forget how deeply appreciated you are, even on the days you feel tired.",
+        "x": 44,
+        "y": 65,
+        "color": "burgundy"
+      },
+      {
+        "id": "orn-6",
+        "label": "",
+        "message": "Wherever next year carries us, I am grateful our paths crossed here.",
+        "x": 55,
+        "y": 74,
+        "color": "pearl"
+      }
+    ],
+    "gift": {
+      "kicker": "This is for u, Ren.",
+      "title": "To My Dearest, Ireneo mah friend",
+      "closedHint": "Could you please tap the ribbon to unwrap your gift",
+      "message": "I guess this little box is my way of wishing you more good days, random adventures, genuine laughter, and memories that we haven't made yet. Sometimes, it's the simple things that make life special, like having someone to talk to, laughing over the most random things, or just enjoying a peaceful day without worrying too much about everything.\n\nI hope you get to do more of the things that make you happy. I hope you get opportunities to explore, try new things, and experience moments that make you feel excited about life again. And most importantly, I hope you don't forget to enjoy the process while working towards the things you want.\n\nI know you have your own dreams and plans, and I hope you get to achieve them one by one. There will be good days and not-so-good days, and that's completely fine. Just keep going at your own pace, and don't forget to give yourself a break when you need one. I'm sure little by little, you'll get where you want to be.\n\nAlso, I hope we get to make more memories together. HAHAHA. Imagine, four years na diay since Grade 10, and wala pa gihapon ta nagkita balik! Unsa na lang kaha atong reaction if magkita na jud ta puhon? 😭 I hope we finally find time for that. It would be nice to catch up in person, share stories, and laugh about all the things we've missed over the years.\n\nAnd whenever things get overwhelming, I hope you remember that you don't always have to figure things out on your own. It's okay to talk about what's bothering you, to admit that you're tired, or simply to take a step back from everything. You deserve the same understanding and kindness that you give to others.\n\nAnyway, I just want you to know that I'm genuinely rooting for you. I'll be happy to hear about your little achievements, your random stories, and even the small things that make your day. You don't have to do something extraordinary for me to be happy for you. Seeing you do well and become happier is already something worth celebrating.\n\nSo here's to more conversations, more random chikas, more laughter, and hopefully, more memories together. I hope the coming years bring you closer to the things you've been working and wishing for.\n\nRooting for you always, Ren. Amping kanunay, and see you soon puhon!",
+      "couponLabel": "",
+      "couponValue": ""
+    },
+    "starNotesHeading": "Secret Notes Behind the Stars",
+    "starNotes": [
+      {
+        "id": "star-1",
+        "title": "",
+        "message": "May you always feel guided toward places and people that feel like home."
+      },
+      {
+        "id": "star-2",
+        "title": "",
+        "message": "I hope 2027 surprises you with gentler mornings and bigger joys than you dared to ask for."
+      },
+      {
+        "id": "star-3",
+        "title": "",
+        "message": "Keep your soft heart and your curious spirit — they are the rarest gifts you carry."
+      }
+    ]
+  },
+  "newYear": {
+    "kicker": "A LITTLE NOTE BEFORE THE NEW YEAR",
+    "heading": "Before the Year Ends...",
+    "letterHeading": "One More Thing I Want to Tell You",
+    "salutation": "Dear Ireneo,",
+    "body": "\nAs another year begins, I just want to wish you a wonderful 2027!\n\nI hope this year brings you more happiness, good health, new opportunities, and success in everything you do. I hope you get to achieve the goals you've been working on, try new things, visit places you've always wanted to go, and make more memories along the way.\n\nI hope you have more reasons to smile, more days to enjoy, and fewer things to worry about. Don't pressure yourself too much about the future. Take things one step at a time and remember to enjoy the little moments, too.\n\nMay this year bring you good experiences, new adventures, and plenty of unexpected blessings. And hopefully, we finally get to see each other again this year! HAHAHA. It's about time!\n\nWishing you all the best this 2027. I hope it's a really good year for you. Happy New Year, Ren! \n\nMay 2027 bring you happiness, good health, new opportunities, unexpected blessings, and beautiful memories.\n\nHere's to another year of possibilities!",
+    "closing": "ere's to a wonderful year ahead!",
+    "signature": "Emelyn",
+    "yearBadge": "2027"
+  },
+  "finale": {
+    "kicker": "Until the Stars Align Again",
+    "heading": "Merry Christmas & Happy New Year 2027!",
+    "message": "Thank you for being part of my year. I hope life gives you countless reasons to smile. Always take care of yourself, and may beautiful things find their way to you.",
+    "signaturePrefix": "With love and warm wishes,",
+    "signatureName": "Emelyn",
+    "wishButtonLabel": "Send a Shooting Star",
+    "fireworkButtonLabel": "Launch Fireworks"
+  },
+  "music": {
+    "src": "https://drive.google.com/file/d/1i0VLz-SE5svXXl203VTKcfII2KwZNMiS/view?usp=sharing",
+    "title": "Look After You",
+    "autoPlayOnOpen": true,
+    "loop": true,
+    "volume": 1
+  },
+  "theme": {
+    "accent": "gold",
+    "snowIntensity": "cozy",
+    "showFairyLights": true
+  }
+}

@@ -678,7 +678,7 @@ main {
 .hero-content {
   position: relative;
   z-index: 3;
-  max-width: 780px;
+  max-width: 820px;
   text-align: center;
   margin-top: 24px;
 }
@@ -690,9 +690,9 @@ main {
 .hero-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.8rem, 6.2vw, 5.1rem);
+  font-size: clamp(2.4rem, 5.2vw, 4.4rem);
   font-weight: 500;
-  line-height: 1.06;
+  line-height: 1.08;
   letter-spacing: -0.015em;
   color: #fffaf0;
   text-shadow: 0 8px 36px rgba(3, 7, 18, 0.72);
@@ -701,10 +701,12 @@ main {
 
 .hero-subtitle {
   margin: 22px auto 0;
-  max-width: 52ch;
-  font-size: clamp(1.04rem, 1.5vw, 1.22rem);
-  color: rgba(248, 241, 227, 0.88);
-  text-shadow: 0 2px 16px rgba(3, 7, 18, 0.7);
+  max-width: 66ch;
+  white-space: pre-line;
+  line-height: 1.68;
+  font-size: clamp(0.95rem, 1.2vw, 1.08rem);
+  color: rgba(248, 241, 227, 0.9);
+  text-shadow: 0 2px 16px rgba(3, 7, 18, 0.75);
 }
 
 .hero-cta-group {
@@ -1662,8 +1664,10 @@ main {
 .gift-message {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.15rem;
-  line-height: 1.6;
+  font-size: 1.04rem;
+  line-height: 1.68;
+  white-space: pre-line;
+  text-align: left;
   color: var(--cream);
 }
 
@@ -2129,6 +2133,41 @@ main {
   border-radius: 6px;
   box-shadow: var(--shadow-deep);
   background: #0a0f1c;
+}
+
+.lightbox-embed {
+  width: min(82vw, 920px);
+  aspect-ratio: 16 / 9;
+  max-height: 76vh;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: var(--shadow-deep);
+  background: #0a0f1c;
+}
+
+.quick-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 192, 125, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.quick-link-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quick-link-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: rgba(246, 241, 231, 0.7);
 }
 
 .lightbox-nav {

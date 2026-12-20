@@ -26,8 +26,9 @@ service cloud.firestore {
 
     function isVerifiedOwner() {
       return isSignedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.token.email == 'yslyn26@gmail.com';
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').lower() == 'yslyn26@gmail.com';
     }
 
     function isStr(val, maxLen) {
@@ -39,9 +40,12 @@ service cloud.firestore {
         && val.size() <= 1500
         && (
           val == ''
-          || val.matches('^/src/assets/.*$')
-          || val.matches('^https://.*$')
-          || val.matches('^http://.*$')
+          || (val.size() >= 12 && val[0:12] == '/src/assets/')
+          || (val.size() >= 13 && val[0:13] == './src/assets/')
+          || (val.size() >= 8 && val[0:8] == '/assets/')
+          || (val.size() >= 9 && val[0:9] == './assets/')
+          || (val.size() >= 8 && val[0:8] == 'https://')
+          || (val.size() >= 7 && val[0:7] == 'http://')
         );
     }
 
@@ -68,7 +72,7 @@ service cloud.firestore {
         && m.keys().hasOnly(['kicker', 'heading', 'subtitle', 'ctaLabel'])
         && isStr(m.kicker, 180)
         && isStr(m.heading, 240)
-        && isStr(m.subtitle, 500)
+        && isStr(m.subtitle, 2500)
         && isStr(m.ctaLabel, 120);
     }
 
@@ -157,7 +161,7 @@ service cloud.firestore {
         && m.ornaments.size() <= 12
         && m.gift is map
         && m.gift.keys().hasOnly(['kicker', 'title', 'closedHint', 'message', 'couponLabel', 'couponValue'])
-        && isStr(m.gift.message, 1500)
+        && isStr(m.gift.message, 4000)
         && m.starNotes is list
         && m.starNotes.size() <= 6;
     }
