@@ -659,7 +659,7 @@ Here's to another year of possibilities!`,
     fireworkButtonLabel: 'Launch Fireworks',
   },
   music: {
-    src: './assets/aistudio/elysianlyricsss_-_7584950093523062034_8695c66e.mp4',
+    src: './assets/aistudio/look_after_you.m4a',
     title: 'Look After You',
     autoPlayOnOpen: true,
     loop: true,
@@ -703,9 +703,23 @@ const LS_KEY = 'winter_letter_ireneo_v2';
 let activeRecordKey = RECORD_KEY;
 let activeLsKey = LS_KEY;
 
+function withTimeout(promise, ms, fallback = null) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 function openDB() {
   return new Promise((resolve) => {
-    if (!window.indexedDB) return resolve(null);
+    if (typeof window === 'undefined' || !window.indexedDB) return resolve(null);
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), 1500);
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
@@ -717,10 +731,21 @@ function openDB() {
           db.createObjectStore(STORE_MEDIA);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        finish(req.result);
+      };
+      req.onerror = () => {
+        clearTimeout(timer);
+        finish(null);
+      };
+      req.onblocked = () => {
+        clearTimeout(timer);
+        finish(null);
+      };
     } catch {
-      resolve(null);
+      clearTimeout(timer);
+      finish(null);
     }
   });
 }
@@ -1790,7 +1815,13 @@ function renderGallery() {
       } else {
         const vid = document.createElement('video');
         vid.className = 'polaroid-video';
-        vid.src = info.directUrl;
+        const previewSrc =
+          info.directUrl &&
+          !info.directUrl.startsWith('blob:') &&
+          !info.directUrl.includes('#')
+            ? `${info.directUrl}#t=0.1`
+            : info.directUrl;
+        vid.src = previewSrc;
         vid.muted = true;
         vid.playsInline = true;
         vid.preload = 'metadata';
@@ -3294,14 +3325,49 @@ function updateMusicUI() {
 }
 
 async function init() {
-  if (typeof window !== 'undefined') {
-    testConnection();
+  // 1. Render built-in finalized content, videos, music & wire EVERY button IMMEDIATELY
+  //    so the page is never blocked by slow/offline IndexedDB or Firestore requests.
+  try {
+    applyContentToDOM();
+  } catch (err) {
+    console.error('Initial render error:', err);
+  }
+  try {
+    syncAudioSource();
+    updateMusicUI();
+    showFloatingMusicBar();
+  } catch (err) {
+    console.error('Initial audio setup error:', err);
+  }
+  try {
+    updateCloudAuthUI();
+  } catch {
+    // ignore
+  }
+  try {
+    wireEvents();
+  } catch (err) {
+    console.error('Event wiring error:', err);
+  }
+  try {
+    resizeSky();
+    requestAnimationFrame(renderSky);
+  } catch (err) {
+    console.error('Sky canvas init error:', err);
   }
 
-  onAuthStateChanged(auth, (user) => {
-    currentUser = user;
-    updateCloudAuthUI();
-  });
+  // 2. Wire Firebase Auth & connection check safely in the background
+  if (typeof window !== 'undefined') {
+    testConnection().catch(() => {});
+  }
+  try {
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      updateCloudAuthUI();
+    });
+  } catch {
+    // ignore if auth unavailable
+  }
 
   const authBtn = document.getElementById('cloud-auth-btn');
   const syncBtn = document.getElementById('cloud-sync-btn');
@@ -3324,29 +3390,38 @@ async function init() {
     });
   }
 
-  // Load local browser draft first for instant render & local videos/photos
-  const localState = await loadState();
-  state = localState;
-
-  // Then check Firestore cloud copy so any visitor on another device immediately sees saved edits
+  // 3. Load any newer browser-saved edits or Firestore cloud copy in the background
+  const defaultSnapshot = JSON.stringify(DEFAULT_CONTENT);
   try {
-    const cloudState = await loadCloudLetter();
+    const localState = await withTimeout(loadState(), 2000, null);
+    if (localState && JSON.stringify(localState) !== defaultSnapshot) {
+      state = localState;
+      await withTimeout(hydrateAllMediaUrls(), 2000, null);
+      syncAudioSource();
+      applyContentToDOM();
+      updateMusicUI();
+    }
+  } catch {
+    // Keep built-in finalized content gracefully
+  }
+
+  try {
+    const cloudState = await withTimeout(loadCloudLetter(), 3500, null);
     if (cloudState) {
       state = cloudState;
+      await withTimeout(hydrateAllMediaUrls(), 2000, null);
+      syncAudioSource();
+      applyContentToDOM();
+      updateMusicUI();
       setSaveStatus('Loaded saved online version');
     }
   } catch {
-    // Offline or not yet saved online — keep local state gracefully
+    // Offline or not yet saved online — keep built-in finalized content gracefully
   }
-
-  await hydrateAllMediaUrls();
-  syncAudioSource();
-  applyContentToDOM();
-  updateMusicUI();
-  updateCloudAuthUI();
-  wireEvents();
-  resizeSky();
-  requestAnimationFrame(renderSky);
 }
 
-init();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => init(), { once: true });
+} else {
+  init();
+}
